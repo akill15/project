@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>NetGuard IDS — Network Intrusion Detection</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Inter:wght@300;400;500;600;700&display=swap');
+
+  :root {
+    --bg:        #070b12;
+    --surface:   #0d1520;
+    --border:    #1a2a3a;
+    --accent:    #00e5ff;
+    --attack:    #ff3b5c;
+    --safe:      #00e5a0;
+    --warn:      #ffc107;
+    --text:      #c8d8e8;
+    --muted:     #4a6070;
+    --mono:      'Share Tech Mono', monospace;
+    --sans:      'Inter', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── GRID BACKGROUND ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── LAYOUT ── */
+  .shell { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 0 24px 60px; }
+
+  /* ── HEADER ── */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 24px 0 20px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 36px;
+  }
+  .logo {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .logo-icon {
+    width: 36px; height: 36px;
+    border: 2px solid var(--accent);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--accent); font-size: 18px;
+  }
+  .logo h1 { font-size: 20px; font-weight: 700; letter-spacing: 0.04em; color: #fff; }
+  .logo span { font-family: var(--mono); font-size: 12px; color: var(--accent); letter-spacing: 0.1em; }
+  .status-pill {
+    display: flex; align-items: center; gap: 8px;
+    font-family: var(--mono); font-size: 12px; color: var(--muted);
+    padding: 6px 14px; border: 1px solid var(--border); border-radius: 20px;
+  }
+  .pulse {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--safe);
+    box-shadow: 0 0 6px var(--safe);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  /* ── SECTION LABEL ── */
+  .eyebrow {
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.15em;
+    color: var(--accent); text-transform: uppercase; margin-bottom: 10px;
+  }
+
+  /* ── CARDS ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px;
+  }
+  .card-title { font-size: 16px; font-weight: 600; color: #fff; margin-bottom: 6px; }
+  .card-sub   { font-size: 13px; color: var(--muted); margin-bottom: 24px; }
+
+  /* ── UPLOAD ZONE ── */
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 10px;
+    padding: 48px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    position: relative;
+  }
+  .upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: rgba(0,229,255,0.04); }
+  .upload-zone input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; }
+  .upload-icon { font-size: 40px; margin-bottom: 14px; }
+  .upload-zone h3 { font-size: 15px; font-weight: 600; color: #fff; margin-bottom: 6px; }
+  .upload-zone p  { font-size: 13px; color: var(--muted); }
+  .upload-zone .file-name {
+    margin-top: 14px; padding: 8px 16px;
+    background: rgba(0,229,255,0.08); border: 1px solid var(--accent);
+    border-radius: 6px; font-family: var(--mono); font-size: 12px; color: var(--accent);
+    display: inline-block;
+  }
+
+  /* ── BUTTON ── */
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 12px 28px; border-radius: 8px;
+    font-family: var(--sans); font-size: 14px; font-weight: 600;
+    cursor: pointer; border: none; transition: all 0.2s;
+  }
+  .btn-primary {
+    background: var(--accent); color: #070b12;
+  }
+  .btn-primary:hover { background: #33ecff; transform: translateY(-1px); }
+  .btn-primary:disabled { background: var(--muted); color: var(--bg); cursor: not-allowed; transform: none; }
+  .btn-ghost {
+    background: transparent; color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── STAT STRIP ── */
+  .stat-strip {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;
+    margin-bottom: 28px;
+  }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 20px;
+  }
+  .stat-card.attack-card { border-color: rgba(255,59,92,0.4); background: rgba(255,59,92,0.06); }
+  .stat-card.safe-card   { border-color: rgba(0,229,160,0.4); background: rgba(0,229,160,0.06); }
+  .stat-label { font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 8px; }
+  .stat-value { font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; }
+  .stat-value.red  { color: var(--attack); }
+  .stat-value.green{ color: var(--safe); }
+  .stat-value.cyan { color: var(--accent); }
+  .stat-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  /* ── THREAT METER ── */
+  .threat-meter { margin-bottom: 28px; }
+  .threat-label { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px; }
+  .threat-bar-bg { background: var(--border); border-radius: 4px; height: 10px; overflow: hidden; }
+  .threat-bar-fill {
+    height: 100%; border-radius: 4px;
+    transition: width 0.8s cubic-bezier(.4,0,.2,1);
+  }
+
+  /* ── TABLE ── */
+  .table-wrap { overflow-x: auto; max-height: 420px; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead { position: sticky; top: 0; background: var(--surface); z-index: 2; }
+  th {
+    text-align: left; padding: 10px 14px;
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em;
+    color: var(--muted); text-transform: uppercase;
+    border-bottom: 1px solid var(--border);
+  }
+  td { padding: 10px 14px; border-bottom: 1px solid rgba(26,42,58,0.6); }
+  tr:hover td { background: rgba(0,229,255,0.03); }
+  .badge {
+    display: inline-block; padding: 3px 10px; border-radius: 12px;
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+  }
+  .badge-attack { background: rgba(255,59,92,0.15); color: var(--attack); border: 1px solid rgba(255,59,92,0.3); }
+  .badge-safe   { background: rgba(0,229,160,0.12); color: var(--safe);   border: 1px solid rgba(0,229,160,0.25); }
+
+  /* ── CONFIDENCE BAR ── */
+  .conf-wrap { display: flex; align-items: center; gap: 8px; }
+  .conf-bar  { flex: 1; height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .conf-fill { height: 100%; border-radius: 2px; }
+  .conf-text { font-family: var(--mono); font-size: 12px; min-width: 42px; text-align: right; }
+
+  /* ── LOG PANEL ── */
+  .log-panel {
+    background: #04080f; border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px 20px;
+    font-family: var(--mono); font-size: 12px;
+    max-height: 140px; overflow-y: auto; color: var(--muted);
+  }
+  .log-line { margin-bottom: 4px; }
+  .log-line.ok  { color: var(--safe); }
+  .log-line.err { color: var(--attack); }
+  .log-line.info{ color: var(--accent); }
+
+  /* ── SPINNER ── */
+  .spinner {
+    display: inline-block; width: 18px; height: 18px;
+    border: 2px solid rgba(0,229,255,0.2);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── EMPTY STATE ── */
+  .empty {
+    text-align: center; padding: 60px 20px;
+    color: var(--muted); font-size: 14px;
+  }
+  .empty-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.4; }
+
+  /* ── LAYOUT COLS ── */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 28px; }
+  @media (max-width: 700px) {
+    .two-col { grid-template-columns: 1fr; }
+    .stat-strip { grid-template-columns: 1fr 1fr; }
+  }
+
+  /* ── ALERT BANNER ── */
+  .alert {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 18px; border-radius: 8px; margin-bottom: 20px;
+    font-size: 13px;
+  }
+  .alert-danger { background: rgba(255,59,92,0.1); border: 1px solid rgba(255,59,92,0.35); color: #ff8fa0; }
+  .alert-success{ background: rgba(0,229,160,0.08); border: 1px solid rgba(0,229,160,0.3); color: var(--safe); }
+
+  .section { margin-bottom: 32px; }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🛡</div>
+      <div>
+        <h1>NetGuard IDS</h1>
+        <span>NETWORK INTRUSION DETECTION</span>
+      </div>
+    </div>
+    <div class="status-pill">
+      <div class="pulse" id="statusPulse"></div>
+      <span id="statusText">CONNECTING…</span>
+    </div>
+  </header>
+
+  <!-- UPLOAD SECTION -->
+  <div class="section">
+    <div class="eyebrow">Traffic Analysis</div>
+    <div class="card">
+      <div class="card-title">Upload Network Traffic CSV</div>
+      <div class="card-sub">Upload a CICIDS-format CSV file to scan for DDoS and intrusion patterns.</div>
+
+      <div class="upload-zone" id="dropzone">
+        <input type="file" accept=".csv" id="fileInput" />
+        <div class="upload-icon">📡</div>
+        <h3>Drop your CSV here or click to browse</h3>
+        <p>Supports CICIDS 2017 / PCAP-derived feature exports</p>
+        <div id="fileName" style="display:none"></div>
+      </div>
+
+      <div style="display:flex; gap:12px; margin-top:20px; align-items:center; flex-wrap:wrap;">
+        <button class="btn btn-primary" id="scanBtn" disabled>
+          <span>Scan Traffic</span>
+        </button>
+        <button class="btn btn-ghost" id="clearBtn" style="display:none">Clear Results</button>
+        <div id="scanSpinner" style="display:none"><div class="spinner"></div></div>
+        <span id="scanStatus" style="font-size:13px; color:var(--muted);"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOG -->
+  <div class="section" id="logSection" style="display:none">
+    <div class="eyebrow">System Log</div>
+    <div class="log-panel" id="logPanel"></div>
+  </div>
+
+  <!-- ALERT -->
+  <div id="alertBanner" style="display:none"></div>
+
+  <!-- RESULTS -->
+  <div id="resultsSection" style="display:none">
+
+    <!-- STATS -->
+    <div class="stat-strip" id="statsStrip"></div>
+
+    <!-- THREAT METER + MODEL INFO -->
+    <div class="two-col">
+      <div class="card">
+        <div class="card-title">Threat Level</div>
+        <div class="card-sub">Attack rate in uploaded traffic.</div>
+        <div class="threat-meter">
+          <div class="threat-label">
+            <span id="threatLabel" style="font-weight:600">—</span>
+            <span id="threatPct" style="font-family:var(--mono)">0%</span>
+          </div>
+          <div class="threat-bar-bg">
+            <div class="threat-bar-fill" id="threatFill" style="width:0%"></div>
+          </div>
+        </div>
+        <div style="font-size:12px; color:var(--muted); line-height:1.7;" id="threatDesc"></div>
+      </div>
+      <div class="card" id="modelCard">
+        <div class="card-title">Model Info</div>
+        <div class="card-sub">Active pipeline details.</div>
+        <div id="modelInfo" style="font-size:13px; color:var(--muted);">Loading…</div>
+      </div>
+    </div>
+
+    <!-- FLOW TABLE -->
+    <div class="section">
+      <div class="eyebrow">Per-Flow Results <span id="rowCountBadge" style="color:var(--muted)"></span></div>
+      <div class="card" style="padding:0; overflow:hidden;">
+        <div class="table-wrap" id="tableWrap">
+          <div class="empty"><div class="empty-icon">🔍</div>No results yet.</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ─── CONFIG ──────────────────────────────────────────────────────────────────
+const API = "http://localhost:5000";
+
+// ─── STATE ───────────────────────────────────────────────────────────────────
+let selectedFile = null;
+let results      = null;
+
+// ─── ELEMENTS ────────────────────────────────────────────────────────────────
+const fileInput     = document.getElementById("fileInput");
+const dropzone      = document.getElementById("dropzone");
+const fileNameEl    = document.getElementById("fileName");
+const scanBtn       = document.getElementById("scanBtn");
+const clearBtn      = document.getElementById("clearBtn");
+const scanSpinner   = document.getElementById("scanSpinner");
+const scanStatus    = document.getElementById("scanStatus");
+const logSection    = document.getElementById("logSection");
+const logPanel      = document.getElementById("logPanel");
+const alertBanner   = document.getElementById("alertBanner");
+const resultsSection= document.getElementById("resultsSection");
+const statsStrip    = document.getElementById("statsStrip");
+const tableWrap     = document.getElementById("tableWrap");
+const statusPulse   = document.getElementById("statusPulse");
+const statusText    = document.getElementById("statusText");
+
+// ─── LOGGING ─────────────────────────────────────────────────────────────────
+function log(msg, type="info") {
+  logSection.style.display = "block";
+  const ts = new Date().toLocaleTimeString();
+  const el = document.createElement("div");
+  el.className = `log-line ${type}`;
+  el.textContent = `[${ts}]  ${msg}`;
+  logPanel.appendChild(el);
+  logPanel.scrollTop = logPanel.scrollHeight;
+}
+
+// ─── HEALTH CHECK ─────────────────────────────────────────────────────────────
+async function checkHealth() {
+  try {
+    const res = await fetch(`${API}/`);
+    const data = await res.json();
+    if (data.pipeline_loaded) {
+      statusPulse.style.background = "var(--safe)";
+      statusPulse.style.boxShadow  = "0 0 6px var(--safe)";
+      statusText.textContent = "MODEL READY";
+      log("Backend connected. Pipeline loaded.", "ok");
+    } else {
+      statusText.textContent = "NO MODEL";
+      statusPulse.style.background = "var(--warn)";
+      log("Backend up but pipeline.pkl not found — run save_pipeline.py", "err");
+    }
+    fetchModelInfo();
+  } catch {
+    statusText.textContent = "OFFLINE";
+    statusPulse.style.background = "var(--attack)";
+    statusPulse.style.boxShadow  = "0 0 6px var(--attack)";
+    log("Cannot reach backend at " + API + ". Is Flask running?", "err");
+  }
+}
+
+async function fetchModelInfo() {
+  try {
+    const res  = await fetch(`${API}/api/model/info`);
+    const data = await res.json();
+    const el   = document.getElementById("modelInfo");
+    el.innerHTML = `
+      <div style="display:grid;gap:8px;">
+        ${row("Type", data.model_type)}
+        ${row("Estimators", data.n_estimators)}
+        ${row("Max Depth", data.max_depth)}
+        ${row("Learning Rate", data.learning_rate)}
+        ${row("PCA Components", data.pca_components)}
+        ${row("Top Features", data.top_features_selected)}
+      </div>`;
+  } catch { /* backend offline */ }
+}
+
+function row(label, val) {
+  return `<div style="display:flex;justify-content:space-between;font-size:12px;">
+    <span style="color:var(--muted);font-family:var(--mono)">${label}</span>
+    <span style="color:var(--accent);font-family:var(--mono)">${val}</span>
+  </div>`;
+}
+
+// ─── FILE HANDLING ────────────────────────────────────────────────────────────
+fileInput.addEventListener("change", () => handleFile(fileInput.files[0]));
+
+dropzone.addEventListener("dragover",  e => { e.preventDefault(); dropzone.classList.add("drag"); });
+dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag"));
+dropzone.addEventListener("drop", e => {
+  e.preventDefault(); dropzone.classList.remove("drag");
+  handleFile(e.dataTransfer.files[0]);
+});
+
+function handleFile(file) {
+  if (!file || !file.name.endsWith(".csv")) {
+    log("Please select a .csv file.", "err"); return;
+  }
+  selectedFile = file;
+  fileNameEl.textContent = `📄 ${file.name}  (${(file.size/1024).toFixed(1)} KB)`;
+  fileNameEl.style.display = "inline-block";
+  scanBtn.disabled = false;
+  log(`File selected: ${file.name}`, "info");
+}
+
+// ─── SCAN ─────────────────────────────────────────────────────────────────────
+scanBtn.addEventListener("click", async () => {
+  if (!selectedFile) return;
+  scanBtn.disabled   = true;
+  clearBtn.style.display = "none";
+  scanSpinner.style.display = "block";
+  scanStatus.textContent = "Analysing traffic…";
+  alertBanner.style.display = "none";
+  resultsSection.style.display = "none";
+
+  log(`Sending ${selectedFile.name} to backend…`, "info");
+
+  const form = new FormData();
+  form.append("file", selectedFile);
+
+  try {
+    const res  = await fetch(`${API}/api/predict/csv`, { method: "POST", body: form });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Unknown error");
+
+    results = data;
+    log(`Done. ${data.processed_rows} flows analysed. Attack rate: ${data.summary.attack_rate}%`, "ok");
+    renderResults(data);
+  } catch (err) {
+    log(`Error: ${err.message}`, "err");
+    showAlert(`Scan failed: ${err.message}`, "danger");
+  } finally {
+    scanBtn.disabled   = false;
+    scanSpinner.style.display = "none";
+    scanStatus.textContent = "";
+    clearBtn.style.display = "inline-flex";
+  }
+});
+
+// ─── CLEAR ────────────────────────────────────────────────────────────────────
+clearBtn.addEventListener("click", () => {
+  selectedFile = null;
+  results      = null;
+  fileInput.value = "";
+  fileNameEl.style.display = "none";
+  scanBtn.disabled = true;
+  clearBtn.style.display = "none";
+  resultsSection.style.display = "none";
+  alertBanner.style.display    = "none";
+  logPanel.innerHTML = "";
+  logSection.style.display = "none";
+});
+
+// ─── RENDER RESULTS ───────────────────────────────────────────────────────────
+function renderResults(data) {
+  const s = data.summary;
+
+  // Alert
+  if (s.attack_rate > 10) {
+    showAlert(`⚠️  High threat detected — ${s.attacks} attack flows (${s.attack_rate}% of traffic)`, "danger");
+  } else {
+    showAlert(`✔  Traffic looks clean — ${s.attack_rate}% attack rate`, "success");
+  }
+
+  // Stats
+  statsStrip.innerHTML = `
+    ${statCard("TOTAL FLOWS",  s.total,         "cyan")}
+    ${statCard("ATTACKS",      s.attacks,       "red",  "attack-card")}
+    ${statCard("BENIGN",       s.benign,        "green","safe-card")}
+    ${statCard("AVG CONFIDENCE", s.avg_confidence + "%", "cyan")}`;
+
+  // Threat bar
+  const pct   = s.attack_rate;
+  const fill  = document.getElementById("threatFill");
+  const color = pct > 50 ? "var(--attack)" : pct > 10 ? "var(--warn)" : "var(--safe)";
+  fill.style.width      = pct + "%";
+  fill.style.background = color;
+  document.getElementById("threatPct").textContent   = pct + "%";
+  document.getElementById("threatLabel").textContent  =
+    pct > 50 ? "🔴 Critical" : pct > 10 ? "🟡 Elevated" : "🟢 Low";
+  document.getElementById("threatDesc").innerHTML =
+    `<b style="color:#fff">${s.attacks}</b> attack flows detected out of <b style="color:#fff">${s.total}</b> total.<br>
+     Average model confidence: <b style="color:var(--accent)">${s.avg_confidence}%</b>`;
+
+  // Row count
+  document.getElementById("rowCountBadge").textContent =
+    `(showing ${Math.min(data.results.length, 500)} of ${s.total})`;
+
+  // Table
+  tableWrap.innerHTML = buildTable(data.results);
+
+  resultsSection.style.display = "block";
+}
+
+function statCard(label, value, colorClass, extra="") {
+  return `<div class="stat-card ${extra}">
+    <div class="stat-label">${label}</div>
+    <div class="stat-value ${colorClass}">${value}</div>
+  </div>`;
+}
+
+function buildTable(rows) {
+  if (!rows.length) return `<div class="empty"><div class="empty-icon">🔍</div>No data.</div>`;
+  const body = rows.map(r => {
+    const isAtk  = r.label === 1;
+    const bColor = isAtk ? "var(--attack)" : "var(--safe)";
+    const conf   = r.confidence;
+    return `<tr>
+      <td style="font-family:var(--mono);color:var(--muted)">#${r.row}</td>
+      <td><span class="badge ${isAtk ? "badge-attack" : "badge-safe"}">${r.prediction}</span></td>
+      <td>
+        <div class="conf-wrap">
+          <div class="conf-bar"><div class="conf-fill" style="width:${conf}%;background:${bColor}"></div></div>
+          <span class="conf-text" style="color:${bColor}">${conf}%</span>
+        </div>
+      </td>
+      <td style="font-family:var(--mono);font-size:12px;color:var(--attack)">${r.attack_probability}%</td>
+      <td style="font-family:var(--mono);font-size:12px;color:var(--safe)">${r.benign_probability}%</td>
+    </tr>`;
+  }).join("");
+
+  return `<table>
+    <thead><tr>
+      <th>Flow #</th><th>Prediction</th><th>Confidence</th>
+      <th>Attack Prob</th><th>Benign Prob</th>
+    </tr></thead>
+    <tbody>${body}</tbody>
+  </table>`;
+}
+
+function showAlert(msg, type) {
+  alertBanner.className = `alert alert-${type}`;
+  alertBanner.textContent = msg;
+  alertBanner.style.display = "flex";
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+checkHealth();
+</script>
+</body>
+</html>
